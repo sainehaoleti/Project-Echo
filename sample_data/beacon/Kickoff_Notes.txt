@@ -1,0 +1,11 @@
+PROJECT BEACON - KICKOFF NOTES
+Date: 2026-09-01
+Attendees: Meera Iyer (Project Manager), Arjun Das, Sana Khan, Karan Shah
+
+Beacon is a customer feedback platform that lets support agents upload screenshots and files to tickets.
+
+Plan: The delivery deadline is 2026-12-10. The approved budget is Rs 5,00,000. The team has four engineers. Arjun Das leads the backend and Sana Khan leads the frontend.
+
+Decision: Beacon will use PostgreSQL, following the choice made on Atlas.
+
+Next steps: Arjun to set up the repository and CI by 2026-09-08.

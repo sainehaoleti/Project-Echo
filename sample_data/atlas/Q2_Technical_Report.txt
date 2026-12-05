@@ -1,0 +1,15 @@
+PROJECT ATLAS - Q2 2026 TECHNICAL REPORT
+Prepared by: Priya Nair (Engineering Lead)
+Date: 2026-06-28
+
+1. Summary
+Atlas, the customer document portal, completed its Q2 milestones. The search module shipped on 2026-05-20 and onboarding of the first three pilot customers finished on 2026-06-15.
+
+2. Delivery metrics
+Sprint velocity averaged 42 points. Test coverage rose from 61% to 74%. Two minor releases went to production.
+
+3. Engineering notes
+In early June the document intake service began restarting several times a day on production. Memory usage on the pods climbed steadily until the container was killed by the platform. Rahul Mehta profiled the service on 2026-06-09 and found the cause: every uploaded file was read fully into memory and held by a cache that was never cleared, so large files caused unbounded heap growth. The fix, deployed on 2026-06-12, replaced the in-memory handling with streamed chunked processing (64 KB chunks written straight to object storage) and removed the cache. After the change memory stayed flat and the restarts stopped. Rahul recommends streaming for any service that handles large files.
+
+4. Risks
+Pilot customer growth may require additional database capacity in Q3.

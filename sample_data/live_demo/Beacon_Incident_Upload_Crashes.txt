@@ -1,0 +1,12 @@
+PROJECT BEACON - INCIDENT REPORT
+Date: 2026-11-25
+Reported by: Sana Khan
+Severity: High
+
+Summary: Since 2026-11-22 the Beacon upload API has crashed repeatedly in staging when agents attach large screenshots and PDFs. The service goes out of memory and is killed by the platform every few hours. Support agents lose their uploads.
+
+Observations: Memory usage grows steadily during the day and never drops back. Crashes become more frequent with files above 20 MB. Restarting the pod gives only temporary relief.
+
+Impact: The customer demo scheduled for 2026-12-15 is at risk.
+
+Next step: Arjun Das to investigate the root cause.

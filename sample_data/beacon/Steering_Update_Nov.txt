@@ -1,0 +1,7 @@
+PROJECT BEACON - STEERING COMMITTEE UPDATE
+Date: 2026-11-12
+Prepared by: Meera Iyer
+
+The steering committee reviewed Beacon's progress. Additional reporting features were requested by the customer, so the delivery deadline is now 2027-01-20. The project budget has been revised to Rs 7,00,000 to cover the extra work.
+
+Status: The agent dashboard was released to staging. The file upload feature is in testing.

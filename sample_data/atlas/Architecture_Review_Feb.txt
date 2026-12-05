@@ -1,0 +1,11 @@
+PROJECT ATLAS - ARCHITECTURE REVIEW MEETING
+Date: 2026-02-12
+Attendees: Priya Nair, Rahul Mehta, Karan Shah (CTO), Ananya Rao
+
+Agenda: Choose the primary database for Atlas.
+
+Discussion: Atlas started on MongoDB. The reporting features planned for Q2 need joins across customers, documents and usage records. Ananya showed that the equivalent aggregation pipelines were slow and hard to maintain. PostgreSQL was proposed as an alternative. Vendor X's managed MongoDB plan was also considered, but its cost was expected to rise 40% at pilot scale.
+
+Decision: Karan Shah approved migrating the primary database from MongoDB to PostgreSQL. Reasons: relational joins for reporting, lower cost, and the team's existing SQL skills. The migration is planned for March 2026.
+
+Action items: Rahul to draft the migration plan by 2026-02-20.
