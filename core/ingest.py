@@ -64,6 +64,10 @@ def parse_date(value):
     except Exception:
         return None
 
+def extract_doc_date(text):
+    m = re.search(r"Date:\s*(\d{4}-\d{2}-\d{2})", text[:1500])
+    return parse_date(m.group(1)) if m else None
+
 def extract_units(chunk, project, filename):
     prompt = EXTRACT_PROMPT.format(project=project, filename=filename, chunk=chunk)
     raw = generate(prompt, model=EXTRACT_MODEL, json_mode=True, temperature=0.1)
@@ -93,6 +97,10 @@ def ingest_document(workspace_id, project, filename, data, folder=None, access_l
         text = read_text(filename, data)
         if not text.strip():
             raise ValueError("No readable text found in file")
+
+        with get_conn() as conn:
+            conn.execute("update documents set doc_date=%s where id=%s",
+                         (extract_doc_date(text) or datetime.date.today(), doc_id))
 
         units = []
         for i, chunk in enumerate(chunk_text(text), start=1):
