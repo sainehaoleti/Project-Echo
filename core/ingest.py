@@ -15,7 +15,7 @@ Return ONLY a JSON array. Each item is one knowledge unit with these keys:
 - "rationale": the reasoning, cause or reason if stated, otherwise ""
 - "entities": list of people, projects, systems and vendors mentioned
 - "event_date": YYYY-MM-DD if a specific date is stated, otherwise null
-Rules: use ONLY facts stated in the excerpt. Do not invent anything. Skip filler. If nothing useful, return [].
+Rules: use ONLY facts stated in the excerpt. Do not invent anything. Skip filler. Create a separate unit for every deadline, budget, cost, date commitment, owner assignment and decision, even when several appear in one paragraph. If nothing useful, return [].
 
 Project: {project}
 File: {filename}
