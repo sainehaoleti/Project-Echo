@@ -1,0 +1,15 @@
+ACADEMIC TIMETABLE SYSTEM - PILOT REPORT
+Prepared by: Dr. Lakshmi Narayan (IT Cell Coordinator)
+Date: 2026-08-20
+
+1. Summary
+The Timetable project piloted automated timetable generation for the Department of Computer Science for the July semester. Faculty feedback was positive.
+
+2. Problem found during the pilot
+In the first two weeks the schedule produced repeated clashes: the same lab was booked for two batches at the same hour and some faculty members were assigned to overlapping periods. Dr. Lakshmi Narayan traced the cause to the manual merging of department spreadsheets, which carried no information about room capacity or faculty availability, so conflicts only surfaced after the timetable was published.
+
+3. Fix
+On 2026-08-14 the team replaced spreadsheet merging with a constraint-based scheduler that treats rooms, batches and faculty availability as hard constraints, plus a nightly validation job that flags double bookings before publication. Clashes fell from 38 in week one to 2 by week four.
+
+4. Recommendation
+Any process that allocates shared rooms or people should use constraint checking and automated validation rather than manual spreadsheet merging.

@@ -1,0 +1,9 @@
+EXAM CELL PROJECT - KICKOFF NOTES
+Date: 2026-10-20
+Attendees: Rahul Verma (Controller of Examinations), Prof. Meenakshi Rao, Anita Joseph (Exam Cell Coordinator)
+
+The Exam Cell project will prepare the December semester examination schedule and invigilation roster for all departments.
+
+Plan: The exam schedule must be published by 2026-11-30. The budget is Rs 80,000.
+
+Decision: For this semester the exam schedule and invigilation roster will be prepared in shared spreadsheets, since the team is small and the exams are three weeks away. Rahul Verma will own the roster.

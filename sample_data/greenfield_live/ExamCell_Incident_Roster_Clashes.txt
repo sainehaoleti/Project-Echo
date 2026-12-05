@@ -1,0 +1,10 @@
+EXAM CELL PROJECT - INCIDENT REPORT
+Date: 2026-11-26
+Reported by: Anita Joseph
+Severity: High
+
+Summary: The draft December examination schedule contains repeated clashes. The same examination hall is allocated to two papers in the same session, and several invigilators are assigned to overlapping sessions. The roster is assembled by hand from department spreadsheets that do not record hall capacity or staff availability, so the clashes are only noticed after the draft is circulated.
+
+Impact: Publication of the schedule on 2026-11-30 is at risk.
+
+Next step: Rahul Verma to investigate how to prevent double bookings.

@@ -4,6 +4,7 @@ from core.retrieve import search_units, parse_json
 
 CAND_MIN_SIM = 0.65
 CONF_MIN = 0.6
+FOCUS_TYPES = ("issue", "event", "update", "decision")
 
 RADAR_PROMPT = """You are Echo Radar, which finds forgotten organizational knowledge that could help with a current situation.
 
@@ -20,24 +21,23 @@ Return ONLY JSON:
 {{"matches": [{{"id": <candidate id>, "relevant": true or false, "why": "one or two sentences on why it is relevant", "recommended_action": "one sentence", "confidence": 0.0 to 1.0}}]}}"""
 
 
-def find_echoes(workspace_id, problem_text, exclude_project=None, trigger_doc=None, save=False):
-    cands = search_units(workspace_id, problem_text, k=8,
-                         exclude_project=exclude_project, min_sim=CAND_MIN_SIM)
+def find_echoes(workspace_id, problem_text, exclude_project=None, trigger_doc=None,
+                save=False, levels=None, types=None):
+    cands = search_units(workspace_id, problem_text, k=8, exclude_project=exclude_project,
+                         min_sim=CAND_MIN_SIM, levels=levels, types=types)
     if not cands:
         return []
 
     by_id = {c["id"]: c for c in cands}
     lines = "\n".join(
-        f"id={c['id']} | {c['project']} | {c['type']} | {c['event_date'] or 'undated'} | "
+        f"id={c['id']} | {c['project']} | {c['type']} | {c['event_date'] or c['doc_date'] or 'undated'} | "
         f"source: {c['filename']} | {c['summary']} Reason: {c['rationale'] or 'n/a'}"
-        for c in cands
-    )
+        for c in cands)
     data = parse_json(generate(RADAR_PROMPT.format(problem=problem_text, cands=lines),
                                json_mode=True, temperature=0.1))
     if not isinstance(data, dict):
         return []
 
-    # group relevant matches by source document
     groups = {}
     for m in data.get("matches", []):
         try:
@@ -49,8 +49,9 @@ def find_echoes(workspace_id, problem_text, exclude_project=None, trigger_doc=No
         c = by_id[cid]
         g = groups.setdefault(c["doc_id"], {
             "doc_id": c["doc_id"], "filename": c["filename"], "project": c["project"],
-            "date": c["event_date"], "confidence": 0.0, "why": "", "recommended_action": "",
-            "evidence": [], "unit_id": cid})
+            "date": c["event_date"] or c["doc_date"], "confidence": 0.0, "why": "",
+            "recommended_action": "", "evidence": [], "unit_id": cid,
+            "access_level": c["access_level"]})
         g["evidence"].append(c["summary"])
         if conf > g["confidence"]:
             g.update(confidence=conf, why=m.get("why", ""),
@@ -72,14 +73,14 @@ def find_echoes(workspace_id, problem_text, exclude_project=None, trigger_doc=No
 
 
 def radar_for_document(workspace_id, doc_id):
-    """Automatic Radar: runs after a document is ingested."""
+    """Automatic Radar: runs after a document is ingested (searches all access levels, display is filtered by role)."""
     with get_conn() as conn:
         doc = conn.execute("select project from documents where id=%s", (doc_id,)).fetchone()
         rows = conn.execute(
             "select type, summary from knowledge_units where document_id=%s", (doc_id,)).fetchall()
     if not doc or not rows:
         return []
-    focus = [r for r in rows if r[0] in ("issue", "event", "update")] or rows
+    focus = [r for r in rows if r[0] in FOCUS_TYPES] or rows
     problem = "\n".join(f"- {r[1]}" for r in focus[:6])
     return find_echoes(workspace_id, problem, exclude_project=doc[0],
                        trigger_doc=doc_id, save=True)

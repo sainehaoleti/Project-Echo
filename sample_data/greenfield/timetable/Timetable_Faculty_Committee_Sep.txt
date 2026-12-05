@@ -1,0 +1,11 @@
+TIMETABLE PROJECT - FACULTY COMMITTEE MEETING
+Date: 2026-09-10
+Attendees: Prof. Meenakshi Rao (Dean Academics), Dr. Lakshmi Narayan, Suresh Kumar (Registrar), Divya Menon (Finance Officer)
+
+Agenda: Decide whether to extend the automated timetable system to all departments.
+
+Discussion: The pilot cut clashes sharply. Suresh Kumar raised the cost of licensing a commercial scheduler. Dr. Lakshmi Narayan proposed building on the existing open-source constraint solver instead, which avoids licence fees and lets the IT Cell maintain it.
+
+Decision: Prof. Meenakshi Rao approved rolling out the in-house constraint-based scheduler to all departments, rather than buying a commercial product. Reasons: no licence fee, proven in the pilot, and maintainable by the IT Cell.
+
+Plan: The delivery deadline for the university-wide rollout is 2026-12-15. The approved budget is Rs 3,00,000.

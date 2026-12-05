@@ -7,6 +7,9 @@ from pgvector import Vector
 from core.db import get_conn
 from core.llm import generate, embed
 from core.config import EXTRACT_MODEL
+from core.storage import make_path, upload_original, delete_original
+
+STORE_ORIGINALS = True
 
 EXTRACT_PROMPT = """You extract organizational knowledge from a document excerpt.
 Return ONLY a JSON array. Each item is one knowledge unit with these keys:
@@ -25,6 +28,23 @@ Excerpt:
 \"\"\"
 """
 
+PII_PATTERNS = [
+    ("EMAIL", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
+    ("CARD", re.compile(r"(?<!\d)(?:\d{4}[ -]){3}\d{4}(?!\d)")),
+    ("AADHAAR", re.compile(r"(?<!\d)\d{4}\s\d{4}\s\d{4}(?!\d)")),
+    ("PAN", re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")),
+    ("PHONE", re.compile(r"(?<!\d)(?:\+91[\s-]?|0)?[6-9]\d{9}(?!\d)")),
+]
+
+
+def redact_pii(text):
+    total = 0
+    for label, pat in PII_PATTERNS:
+        text, n = pat.subn(f"[{label} REDACTED]", text)
+        total += n
+    return text, total
+
+
 def read_text(filename, data):
     name = filename.lower()
     if name.endswith(".pdf"):
@@ -34,6 +54,7 @@ def read_text(filename, data):
         doc = DocxDocument(io.BytesIO(data))
         return "\n".join(p.text for p in doc.paragraphs)
     return data.decode("utf-8", errors="ignore")
+
 
 def chunk_text(text, max_chars=5000):
     paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
@@ -49,6 +70,7 @@ def chunk_text(text, max_chars=5000):
         chunks.append(current)
     return chunks
 
+
 def parse_json_list(raw):
     raw = (raw or "").strip()
     raw = re.sub(r"^```(?:json)?|```$", "", raw, flags=re.MULTILINE).strip()
@@ -58,15 +80,18 @@ def parse_json_list(raw):
         return []
     return data if isinstance(data, list) else []
 
+
 def parse_date(value):
     try:
         return datetime.date.fromisoformat(str(value))
     except Exception:
         return None
 
+
 def extract_doc_date(text):
     m = re.search(r"Date:\s*(\d{4}-\d{2}-\d{2})", text[:1500])
     return parse_date(m.group(1)) if m else None
+
 
 def extract_units(chunk, project, filename):
     prompt = EXTRACT_PROMPT.format(project=project, filename=filename, chunk=chunk)
@@ -77,6 +102,7 @@ def extract_units(chunk, project, filename):
             units.append(u)
     return units
 
+
 def ingest_document(workspace_id, project, filename, data, folder=None, access_level="all"):
     file_hash = hashlib.sha256(data).hexdigest()
 
@@ -86,7 +112,8 @@ def ingest_document(workspace_id, project, filename, data, folder=None, access_l
             (workspace_id, file_hash),
         ).fetchone()
         if existing:
-            return {"filename": filename, "status": "duplicate", "units": 0, "doc_id": existing[0]}
+            return {"filename": filename, "status": "duplicate", "units": 0,
+                    "doc_id": existing[0], "redacted": 0}
         doc_id = conn.execute(
             """insert into documents (workspace_id, project, filename, folder, file_hash, status, access_level)
                values (%s,%s,%s,%s,%s,'processing',%s) returning id""",
@@ -98,9 +125,18 @@ def ingest_document(workspace_id, project, filename, data, folder=None, access_l
         if not text.strip():
             raise ValueError("No readable text found in file")
 
+        doc_date = extract_doc_date(text) or datetime.date.today()
+        text, redacted = redact_pii(text)
+
+        storage_path = None
+        if STORE_ORIGINALS:
+            path = make_path(workspace_id, file_hash, filename)
+            if upload_original(path, data, filename):
+                storage_path = path
+
         with get_conn() as conn:
-            conn.execute("update documents set doc_date=%s where id=%s",
-                         (extract_doc_date(text) or datetime.date.today(), doc_id))
+            conn.execute("update documents set doc_date=%s, storage_path=%s where id=%s",
+                         (doc_date, storage_path, doc_id))
 
         units = []
         for i, chunk in enumerate(chunk_text(text), start=1):
@@ -123,9 +159,39 @@ def ingest_document(workspace_id, project, filename, data, folder=None, access_l
                 )
                 time.sleep(0.2)
             conn.execute("update documents set status='processed' where id=%s", (doc_id,))
-        return {"filename": filename, "status": "processed", "units": len(units), "doc_id": doc_id}
+        return {"filename": filename, "status": "processed", "units": len(units),
+                "doc_id": doc_id, "redacted": redacted}
 
     except Exception as e:
         with get_conn() as conn:
             conn.execute("update documents set status='failed' where id=%s", (doc_id,))
-        return {"filename": filename, "status": "failed", "units": 0, "doc_id": doc_id, "error": str(e)}
+        return {"filename": filename, "status": "failed", "units": 0, "doc_id": doc_id,
+                "error": str(e), "redacted": 0}
+
+
+def replace_document(workspace_id, old_doc_id, filename, data, keep_history=False):
+    new_hash = hashlib.sha256(data).hexdigest()
+    with get_conn() as conn:
+        row = conn.execute(
+            "select project, folder, access_level, storage_path, file_hash from documents "
+            "where id=%s and workspace_id=%s", (old_doc_id, workspace_id)).fetchone()
+    if not row:
+        return {"filename": filename, "status": "failed", "units": 0, "doc_id": None,
+                "error": "Original document not found", "project": None, "redacted": 0}
+    project, folder, level, old_path, old_hash = row
+    if new_hash == old_hash:
+        return {"filename": filename, "status": "duplicate", "units": 0,
+                "doc_id": old_doc_id, "project": project, "redacted": 0}
+
+    with get_conn() as conn:
+        if keep_history:
+            conn.execute("update knowledge_units set status='superseded' where document_id=%s", (old_doc_id,))
+            conn.execute("update documents set status='superseded' where id=%s", (old_doc_id,))
+        else:
+            conn.execute("delete from documents where id=%s", (old_doc_id,))
+    if not keep_history and old_path:
+        delete_original(old_path)
+
+    res = ingest_document(workspace_id, project, filename, data, folder=folder, access_level=level)
+    res["project"] = project
+    return res

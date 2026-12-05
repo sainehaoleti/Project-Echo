@@ -1,0 +1,115 @@
+{
+  "summary": {
+    "Retrieval Recall@3": "8/12 (67%)",
+    "Retrieval Recall@5": "8/12 (67%)",
+    "Mean reciprocal rank (MRR)": "0.67",
+    "Questions answered (not refused)": "8/12 (67%)",
+    "Answer correctness (expected facts present)": "8/12 (67%)",
+    "Citation accuracy (cited the right document)": "8/8 (100%)",
+    "Faithfulness (LLM-as-judge, no unsupported claims)": "8/8 (100%)",
+    "Correct refusal of unanswerable questions": "4/4 (100%)",
+    "Memory evolution and conflict checks": "2/6 (33%)",
+    "Radar finds the forgotten solution": "1/2 (50%)",
+    "Radar avoids false alarms": "2/2 (100%)",
+    "Role-based access checks": "5/5 (100%)",
+    "Average answer latency": "19.6 s"
+  },
+  "questions": [
+    {
+      "question": "Why did we switch from MongoDB to PostgreSQL?",
+      "retrieved": true,
+      "keywords": true,
+      "cited": true,
+      "faithful": true,
+      "note": ""
+    },
+    {
+      "question": "Who approved the migration to PostgreSQL?",
+      "retrieved": true,
+      "keywords": true,
+      "cited": true,
+      "faithful": true,
+      "note": ""
+    },
+    {
+      "question": "What is the current Beacon deadline?",
+      "retrieved": true,
+      "keywords": true,
+      "cited": true,
+      "faithful": true,
+      "note": ""
+    },
+    {
+      "question": "What is the current budget of Project Beacon?",
+      "retrieved": true,
+      "keywords": true,
+      "cited": true,
+      "faithful": true,
+      "note": ""
+    },
+    {
+      "question": "How did Atlas fix its memory problem?",
+      "retrieved": true,
+      "keywords": true,
+      "cited": true,
+      "faithful": true,
+      "note": ""
+    },
+    {
+      "question": "Who found the cause of the Atlas memory growth?",
+      "retrieved": true,
+      "keywords": true,
+      "cited": true,
+      "faithful": true,
+      "note": ""
+    },
+    {
+      "question": "What was the original Beacon deadline?",
+      "retrieved": true,
+      "keywords": true,
+      "cited": true,
+      "faithful": true,
+      "note": ""
+    },
+    {
+      "question": "Which database does Beacon use and why?",
+      "retrieved": true,
+      "keywords": true,
+      "cited": true,
+      "faithful": true,
+      "note": ""
+    },
+    {
+      "question": "Why did we choose an in-house timetable scheduler?",
+      "retrieved": false,
+      "keywords": false,
+      "cited": false,
+      "faithful": null,
+      "note": "refused"
+    },
+    {
+      "question": "What is the current Timetable project budget?",
+      "retrieved": false,
+      "keywords": false,
+      "cited": false,
+      "faithful": null,
+      "note": "refused"
+    },
+    {
+      "question": "How did the Timetable team fix room clashes?",
+      "retrieved": false,
+      "keywords": false,
+      "cited": false,
+      "faithful": null,
+      "note": "refused"
+    },
+    {
+      "question": "What is the Timetable rollout deadline?",
+      "retrieved": false,
+      "keywords": false,
+      "cited": false,
+      "faithful": null,
+      "note": "refused"
+    }
+  ]
+}

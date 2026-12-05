@@ -5,6 +5,8 @@ from core.llm import generate, embed
 from core.config import EXTRACT_MODEL
 
 MIN_SIM = 0.60
+KEYWORD_RELAX = 0.08
+RRF_K = 60
 REFUSAL = "I couldn't find this in the knowledge base."
 
 REWRITE_PROMPT = """Rewrite the final user question as a standalone search query, resolving pronouns and references using the conversation. Return only the query text.
@@ -17,6 +19,7 @@ Final question: {question}"""
 ANSWER_PROMPT = """You are Echo, an organizational memory assistant.
 Answer the question using ONLY the numbered evidence below. Do not use outside knowledge.
 Cite evidence numbers in the answer text like [1] or [2].
+Evidence marked SUPERSEDED has been replaced by newer information: never present it as current, and mention it only to explain a change.
 If the evidence does not answer the question, set "answer" to "{refusal}" and "used" to [].
 
 Evidence:
@@ -25,6 +28,9 @@ Evidence:
 Question: {question}
 
 Return ONLY JSON: {{"answer": "...", "used": [1, 2], "confidence": "high|medium|low"}}"""
+
+COLS = ("u.id, u.project, u.type, u.summary, u.rationale, u.event_date, u.section_ref, "
+        "u.status, u.entities, d.filename, d.id as doc_id, d.access_level, d.doc_date")
 
 
 def parse_json(raw):
@@ -36,30 +42,89 @@ def parse_json(raw):
         return None
 
 
-def search_units(workspace_id, query, k=6, exclude_project=None, min_sim=0.0):
+def _rows(cur):
+    cols = [c.name for c in cur.description]
+    return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+
+def _keyword_query(text):
+    words = []
+    for w in re.findall(r"[A-Za-z0-9]{3,}", (text or "").lower()):
+        if w not in words:
+            words.append(w)
+    return " | ".join(words[:8])
+
+
+def search_units(workspace_id, query, k=6, exclude_project=None, min_sim=0.0, levels=None, types=None):
+    """Hybrid search: vector similarity + keyword match, merged with reciprocal rank fusion."""
     qv = Vector(embed(query, task="RETRIEVAL_QUERY"))
-    sql = """select u.id, u.project, u.type, u.summary, u.rationale, u.event_date,
-                    u.section_ref, d.filename, d.id as doc_id,
-                    1 - (u.embedding <=> %s) as sim
-             from knowledge_units u
-             join documents d on d.id = u.document_id
-             where u.workspace_id = %s and u.embedding is not null"""
-    params = [qv, workspace_id]
+    where = "u.workspace_id = %s and u.embedding is not null"
+    params = [workspace_id]
     if exclude_project:
-        sql += " and u.project <> %s"
+        where += " and u.project <> %s"
         params.append(exclude_project)
-    sql += " order by u.embedding <=> %s limit %s"
-    params += [qv, k]
+    if levels:
+        where += " and d.access_level = any(%s)"
+        params.append(list(levels))
+    if types:
+        where += " and u.type = any(%s)"
+        params.append(list(types))
 
     with get_conn() as conn:
-        cur = conn.execute(sql, params)
-        cols = [c.name for c in cur.description]
-        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+        vec_rows = _rows(conn.execute(
+            f"""select {COLS}, 1 - (u.embedding <=> %s) as sim
+                from knowledge_units u join documents d on d.id = u.document_id
+                where {where} order by u.embedding <=> %s limit %s""",
+            [qv] + params + [qv, k * 2]))
 
-    for r in rows:
+    kw_ids = []
+    tsq = _keyword_query(query)
+    if tsq:
+        try:
+            with get_conn() as conn:
+                kw_rows = _rows(conn.execute(
+                    f"""select u.id,
+                               ts_rank(to_tsvector('english', u.summary || ' ' || coalesce(u.rationale,'')),
+                                       to_tsquery('english', %s)) as rank
+                        from knowledge_units u join documents d on d.id = u.document_id
+                        where {where}
+                          and to_tsvector('english', u.summary || ' ' || coalesce(u.rationale,''))
+                              @@ to_tsquery('english', %s)
+                        order by rank desc limit %s""",
+                    [tsq] + params + [tsq, k * 2]))
+            kw_ids = [r["id"] for r in kw_rows]
+        except Exception:
+            kw_ids = []
+
+    by_id = {r["id"]: r for r in vec_rows}
+    missing = [i for i in kw_ids if i not in by_id]
+    if missing:
+        with get_conn() as conn:
+            extra = _rows(conn.execute(
+                f"""select {COLS}, 1 - (u.embedding <=> %s) as sim
+                    from knowledge_units u join documents d on d.id = u.document_id
+                    where u.id = any(%s)""", (qv, missing)))
+        for r in extra:
+            by_id[r["id"]] = r
+
+    score = {}
+    for rank, r in enumerate(vec_rows):
+        score[r["id"]] = score.get(r["id"], 0) + 1 / (RRF_K + rank + 1)
+    for rank, uid in enumerate(kw_ids):
+        score[uid] = score.get(uid, 0) + 1 / (RRF_K + rank + 1)
+
+    kw_set = set(kw_ids)
+    out = []
+    for uid in sorted(score, key=score.get, reverse=True):
+        r = by_id[uid]
         r["sim"] = float(r["sim"])
         r["event_date"] = str(r["event_date"]) if r["event_date"] else None
-    return [r for r in rows if r["sim"] >= min_sim]
+        r["doc_date"] = str(r["doc_date"]) if r["doc_date"] else None
+        r["keyword_hit"] = uid in kw_set
+        gate = min_sim - KEYWORD_RELAX if r["keyword_hit"] else min_sim
+        if r["sim"] >= gate:
+            out.append(r)
+    return out[:k]
 
 
 def rewrite_query(question, history):
@@ -71,27 +136,27 @@ def rewrite_query(question, history):
     return (out or question).strip()
 
 
-def answer_question(workspace_id, question, history=None):
+def answer_question(workspace_id, question, history=None, levels=None):
     history = history or []
     search_query = rewrite_query(question, history)
-    hits = search_units(workspace_id, search_query, k=6, min_sim=MIN_SIM)
+    hits = search_units(workspace_id, search_query, k=6, min_sim=MIN_SIM, levels=levels)
     empty = {"answer": REFUSAL, "sources": [], "confidence": "none", "search_query": search_query}
     if not hits:
         return empty
 
-    evidence = "\n".join(
-        f"[{i}] ({h['project']}, {h['type']}, {h['event_date'] or 'undated'}) "
-        f"{h['summary']} Reason: {h['rationale'] or 'n/a'}"
-        for i, h in enumerate(hits, start=1)
-    )
-    raw = generate(ANSWER_PROMPT.format(refusal=REFUSAL, evidence=evidence, question=question),
+    lines = []
+    for i, h in enumerate(hits, start=1):
+        flag = ", SUPERSEDED" if h.get("status") == "superseded" else ""
+        lines.append(f"[{i}] ({h['project']}, {h['type']}, document dated {h['doc_date'] or 'unknown'}{flag}) "
+                     f"{h['summary']} Reason: {h['rationale'] or 'n/a'}")
+    raw = generate(ANSWER_PROMPT.format(refusal=REFUSAL, evidence="\n".join(lines), question=question),
                    json_mode=True, temperature=0.1)
     data = parse_json(raw)
     if not isinstance(data, dict):
         return empty
 
     used = [n for n in data.get("used", []) if isinstance(n, int) and 1 <= n <= len(hits)]
-    if not used:  # nothing verifiable was cited, so refuse instead of guessing
+    if not used:
         return empty
 
     sources, seen = [], set()
